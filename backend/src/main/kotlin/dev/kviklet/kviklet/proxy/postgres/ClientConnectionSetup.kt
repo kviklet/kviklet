@@ -16,6 +16,7 @@ import dev.kviklet.kviklet.proxy.postgres.messages.isSSLRequest
 import dev.kviklet.kviklet.proxy.postgres.messages.isStartupMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.paramMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.readyForQuery
+import dev.kviklet.kviklet.proxy.postgres.messages.startupMessageDatabase
 import dev.kviklet.kviklet.proxy.postgres.messages.startupMessageUser
 import dev.kviklet.kviklet.proxy.postgres.messages.tlsNotSupportedMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.tlsSupportedMessage
@@ -108,11 +109,14 @@ fun authenticateClient(
 
                 isStartupMessage(frame) -> {
                     val requestedUser = startupMessageUser(frame, frame.size)
+                    val requestedDatabase = startupMessageDatabase(frame, frame.size)
                     val session = requestedUser?.let { resolveSession(it) }
                     sendAuthRequest(output)
                     // Unknown user -> isUserValid=false and a placeholder password, so SASL fails exactly
                     // like a wrong password. waitUntilAuthenticated throws on failure, so the return below
-                    // is only reached when a real session authenticated successfully.
+                    // is only reached when a real session authenticated successfully. requestedDatabase is
+                    // validated only after auth succeeds so unauthenticated probes cannot learn whether a
+                    // session exists or which database it is pinned to.
                     waitUntilAuthenticated(
                         input,
                         output,
@@ -122,7 +126,7 @@ fun authenticateClient(
                     )
                     // socket is the (possibly TLS-wrapped) stream the client now speaks on; client is the
                     // raw accepted TCP socket the relay must close to unblock its threads on teardown.
-                    return AuthenticatedClient(socket, client, session!!)
+                    return AuthenticatedClient(socket, client, session!!, requestedDatabase)
                 }
 
                 else -> throw Exception("Unexpected message during the client handshake, aborting the connection")

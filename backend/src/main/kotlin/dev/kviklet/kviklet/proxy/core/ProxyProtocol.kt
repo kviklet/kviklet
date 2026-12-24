@@ -4,10 +4,16 @@ package dev.kviklet.kviklet.proxy.core
 import java.net.Socket
 
 // The (possibly TLS-upgraded) client socket once the client has successfully authenticated, together with
-// the session its username routed to and the raw accepted socket underneath. rawClientSocket is the original
+// the session its username routed to, the raw accepted socket underneath, and any database name the client
+// requested during startup (protocol-specific; null when unused or omitted). rawClientSocket is the original
 // TCP socket: for a TLS client [socket] is an SSLSocket layered over it, and only closing the raw socket
 // reliably unblocks the relay threads on teardown, so the relay is built against both.
-class AuthenticatedClient(val socket: Socket, val rawClientSocket: Socket, val session: ProxySession)
+class AuthenticatedClient(
+    val socket: Socket,
+    val rawClientSocket: Socket,
+    val session: ProxySession,
+    val requestedDatabase: String? = null,
+)
 
 // The wire-protocol-specific half of the proxy. Everything a ProxyServer needs to serve one client after it
 // has been accepted: run the handshake (TLS + authentication + username routing), then open the upstream and
