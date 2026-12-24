@@ -36,6 +36,8 @@ import dev.kviklet.kviklet.service.dto.ReviewStatus
 import dev.kviklet.kviklet.service.dto.Role
 import dev.kviklet.kviklet.service.dto.UpdateQueryResult
 import io.kubernetes.client.openapi.models.V1Pod
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.LocalDateTime
 
 // Results are kept small on purpose: everything here ends up in the agent's context window.
@@ -195,7 +197,13 @@ data class ProxyResult(
             // MySQL and MariaDB share one wire protocol, and the proxy only serves those and Postgres.
             connectionUrl = proxy.host?.let { host ->
                 val scheme = if (proxy.type == DatasourceType.POSTGRESQL) "postgresql" else "mysql"
-                "$scheme://${proxy.username}:${proxy.password}@$host:${proxy.port}/${proxy.databaseName}"
+                val dbPath = if (proxy.databaseName.isNotEmpty()) {
+                    val encoded = URLEncoder.encode(proxy.databaseName, StandardCharsets.UTF_8).replace("+", "%20")
+                    "/$encoded"
+                } else {
+                    ""
+                }
+                "$scheme://${proxy.username}:${proxy.password}@$host:${proxy.port}$dbPath"
             },
         )
     }

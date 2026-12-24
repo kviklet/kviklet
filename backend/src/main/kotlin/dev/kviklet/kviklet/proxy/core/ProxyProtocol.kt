@@ -34,8 +34,9 @@ interface ProxyProtocol {
 
     // Opens the upstream database connection for the now-authenticated client's session, performs any
     // post-authentication finalization the protocol requires, and wraps both sockets in a ready-to-run relay.
-    // Throws (after closing anything it opened) if the upstream cannot be established.
-    fun connect(authenticatedClient: AuthenticatedClient): ProxyConnection
+    // Returns null if the protocol refused the connection cleanly (after sending an appropriate client-facing
+    // error and logging it); throws (after closing anything it opened) on an unexpected upstream failure.
+    fun connect(authenticatedClient: AuthenticatedClient): ProxyConnection?
 
     // Tells an authenticated client the server cannot take its connection (a relay cap was reached), in the
     // protocol's own error vocabulary, so the client reports a clear "too many connections" instead of a

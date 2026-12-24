@@ -9,6 +9,7 @@ const ExecutionLogResponseSchema = z.object({
   statement: z.string(),
   connectionId: z.string(),
   executionTime: z.coerce.date(),
+  database: z.string().optional().nullable(),
 });
 
 // Define the Zod schema for ExecutionsResponse

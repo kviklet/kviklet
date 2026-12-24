@@ -113,6 +113,7 @@ abstract class Event(
                     payload.isDump, payload.isDryRun, source,
                     messages = payload.messages.map { ExecutionMessage(it.level, it.message) },
                     messageCount = payload.messageCount,
+                    database = payload.database,
                 )
             }
         }
@@ -176,6 +177,7 @@ data class ExecuteEvent(
     val messages: List<ExecutionMessage> = emptyList(),
     // Total the database sent; only the first MAX_STORED_MESSAGES are kept in messages
     val messageCount: Int = messages.size,
+    val database: String? = null,
 ) : Event(EventType.EXECUTE, createdAt, request) {
     override fun hashCode() = Objects.hash(eventId)
 }

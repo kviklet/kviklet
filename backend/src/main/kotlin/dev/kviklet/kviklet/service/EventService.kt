@@ -102,6 +102,7 @@ class EventService(
 
 fun ExecuteEvent.toPayload(): Payload = ExecutePayload(
     query = query,
+    database = database,
     command = command,
     containerName = containerName,
     podName = podName,

@@ -23,6 +23,7 @@ open class EventServiceMock(
 ) : EventService(executionRequestAdapter, eventAdapter) {
     var queries: ArrayList<String> = ArrayList<String>()
     var rawQueries: ArrayList<String> = ArrayList<String>()
+    var queryDatabases: ArrayList<Pair<String, String?>> = ArrayList<Pair<String, String?>>()
     var sources: ArrayList<RequestSource> = ArrayList<RequestSource>()
 
     // Simulates execution refusals from the real event service.
@@ -50,18 +51,29 @@ open class EventServiceMock(
         terminalRequests[id]?.let { throw it }
     }
 
+    fun assertQueryIsAuditedOnDatabase(query: String, expectedDatabase: String) {
+        val normalized = normalizeQuery(query)
+        assertTrue(
+            queryDatabases.any { (q, db) -> q == normalized && db == expectedDatabase },
+            "Expected query \"$query\" to be audited on database \"$expectedDatabase\". Recorded: $queryDatabases",
+        )
+    }
+
+    private fun normalizeQuery(query: String): String {
+        val collapsed = query.lowercase().replace(" ", "").replace("\n".toRegex(), "")
+        return if (collapsed.endsWith(";")) collapsed.dropLast(1) else collapsed
+    }
+
     override fun saveEvent(id: ExecutionRequestId, authorId: String, payload: Payload, source: RequestSource): Event {
         assertExecutable(id)
         sources.add(source)
         if (payload.type.compareTo(EventType.EXECUTE) == 0) {
             val executePayload = payload as ExecutePayload
-            executePayload.query?.let { rawQueries.add(it) }
-            if (executePayload.query?.last() == ';') {
-                executePayload.query?.let {
-                    queries.add(it.lowercase().replace(" ", "").replace("\n".toRegex(), "").dropLast(1))
-                }
-            } else {
-                executePayload.query?.let { queries.add(it.lowercase().replace(" ", "").replace("\n".toRegex(), "")) }
+            executePayload.query?.let {
+                rawQueries.add(it)
+                val normalized = normalizeQuery(it)
+                queries.add(normalized)
+                queryDatabases.add(normalized to executePayload.database)
             }
         }
         return MockEvent(this.executionRequest)

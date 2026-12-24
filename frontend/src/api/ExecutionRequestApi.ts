@@ -121,6 +121,7 @@ const ExecuteEvent = withType(
     author: userResponseSchema.optional(),
     source: requestSourceSchema.optional(),
     query: z.string().optional().nullable(),
+    database: z.string().optional().nullable(),
     results: z.array(ResultLog).optional(),
     messages: z.array(ExecutionMessageSchema).optional(),
     messageCount: z.number().optional(),

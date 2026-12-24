@@ -150,8 +150,10 @@ class PostgresProxyDatabaseRoutingTest {
             }
         }
 
-        handle.eventService.assertQueryIsAudited("SELECT label FROM only_in_second_db")
-        handle.eventService.assertQueryIsAudited("SELECT label FROM only_in_testdb")
+        handle.eventService.assertQueryIsAuditedOnDatabase("SELECT label FROM only_in_second_db", "second_db")
+        handle.eventService.assertQueryIsAuditedOnDatabase("SELECT label FROM only_in_testdb", "testdb")
+        handle.eventService.assertQueryIsAuditedOnDatabase("SELECT current_database()", "second_db")
+        handle.eventService.assertQueryIsAuditedOnDatabase("SELECT current_database()", "testdb")
     }
 
     @Test
@@ -162,6 +164,7 @@ class PostgresProxyDatabaseRoutingTest {
         // that as unspecified and fall back to the upstream DB user's default database ("test").
         val conn = handle.connectToDatabase("").also { openedConnections.add(it) }
         assertEquals("test", currentDatabase(conn))
+        handle.eventService.assertQueryIsAuditedOnDatabase("SELECT current_database()", "test")
     }
 
     @Test

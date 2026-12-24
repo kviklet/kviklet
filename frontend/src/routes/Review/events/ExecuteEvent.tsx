@@ -50,6 +50,11 @@ function ExecuteEvent({
                   Dry Run
                 </span>
               )}
+              {event?.database && (
+                <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {event.database}
+                </span>
+              )}
             </div>
           )}
           {event?.command && (

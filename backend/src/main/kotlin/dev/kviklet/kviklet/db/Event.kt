@@ -61,6 +61,7 @@ data class EditPayload(
 @JsonTypeName("EXECUTE")
 data class ExecutePayload(
     val query: String? = null,
+    val database: String? = null,
     val command: String? = null,
     val containerName: String? = null,
     val podName: String? = null,

@@ -13,6 +13,7 @@ import dev.kviklet.kviklet.service.AwsRdsIamTokenProvider
 import dev.kviklet.kviklet.service.EventService
 import dev.kviklet.kviklet.service.RdsIamTokenProvider
 import org.postgresql.util.PSQLException
+import org.slf4j.LoggerFactory
 import java.net.Socket
 
 // The Postgres wire-protocol half of the proxy, plugged into a generic ProxyServer. It knows how to run the
@@ -25,6 +26,8 @@ class PostgresProtocol(
 ) : ProxyProtocol {
 
     companion object {
+        private val logger = LoggerFactory.getLogger(PostgresProtocol::class.java)
+
         // The SASL password used for an unknown username, so an unauthenticated probe runs the exact same
         // PBKDF2/HMAC verification path and fails identically to a wrong password -- no user enumeration.
         private const val UNKNOWN_USER_PLACEHOLDER_PASSWORD = "kviklet-no-such-session"
@@ -47,20 +50,24 @@ class PostgresProtocol(
         )
 
     // Opens the Postgres upstream for the authenticated session, finishes the client-facing startup with the
-    // real backend's parameters, then hands both sockets to the relay. Closes the upstream if anything after
-    // the connect throws, so a half-set-up session never leaks a target connection.
-    override fun connect(authenticatedClient: AuthenticatedClient): ProxyConnection {
+    // real backend's parameters, then hands both sockets to the relay. Returns null when the client was
+    // refused cleanly (scoped database mismatch or upstream database/permission refusal) after sending a
+    // Postgres ErrorResponse. Closes the upstream if anything after the connect throws, so a half-set-up
+    // session never leaks a target connection.
+    override fun connect(authenticatedClient: AuthenticatedClient): ProxyConnection? {
         val session = authenticatedClient.session
         val targetDatabase = try {
             resolveTargetDatabase(session, authenticatedClient.requestedDatabase)
         } catch (e: DatabaseNotAllowedException) {
+            logger.info("Refused Postgres proxy connection for session {}: {}", session.username, e.message)
             runCatching {
                 authenticatedClient.socket.getOutputStream().writeAndFlush(
                     errorResponse(e.message!!, "42501"),
                 )
             }
-            throw e
+            return null
         }
+        val effectiveDatabase = targetDatabase.ifEmpty { session.authenticationDetails.username }
         val targetFactory = TargetPostgresSocketFactory(
             session.authenticationDetails,
             targetDatabase,
@@ -76,11 +83,19 @@ class PostgresProtocol(
             val sqlState = serverError?.sqlState ?: e.sqlState
             val serverMessage = serverError?.message
             if (sqlState in FORWARDABLE_UPSTREAM_SQL_STATES && serverMessage != null) {
+                logger.info(
+                    "Upstream Postgres refused database '{}' for session {} ({}): {}",
+                    effectiveDatabase,
+                    session.username,
+                    sqlState,
+                    serverMessage,
+                )
                 runCatching {
                     authenticatedClient.socket.getOutputStream().writeAndFlush(
                         errorResponse(serverMessage, sqlState!!),
                     )
                 }
+                return null
             }
             throw e
         }
@@ -102,6 +117,7 @@ class PostgresProtocol(
                 session.executionRequest,
                 session.userId,
                 rawClientSocket = authenticatedClient.rawClientSocket,
+                databaseName = effectiveDatabase,
             )
         } catch (e: Exception) {
             // The upstream is open but the session never started, close it so it is not leaked.
