@@ -338,7 +338,9 @@ function List() {
     (execution) =>
       execution.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       execution.statement.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      execution.connectionId.toLowerCase().includes(searchTerm.toLowerCase()),
+      execution.connectionId.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (execution.database?.toLowerCase().includes(searchTerm.toLowerCase()) ??
+        false),
   );
 
   return (
@@ -432,7 +434,9 @@ function Item({ execution }: { execution: ExecutionLogResponse }) {
         <div className="flex shrink-0 items-center gap-x-4">
           <div className="hidden sm:flex sm:flex-col sm:items-end">
             <span className="inline-flex flex-shrink-0 items-center rounded-full bg-green-50 px-1.5 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20 dark:bg-green-400/10 dark:text-green-400">
-              {execution.connectionId}
+              {execution.database
+                ? `${execution.connectionId} / ${execution.database}`
+                : execution.connectionId}
             </span>
             <p
               className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400"

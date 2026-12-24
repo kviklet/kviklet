@@ -42,7 +42,9 @@ function ProxyConnectionCard({ proxy }: { proxy: ProxyResponse }) {
   // here — but the page the user is looking at is always a working fallback.
   const host = proxy.host ?? window.location.hostname;
   const scheme = proxy.type === DatabaseType.POSTGRES ? "postgresql" : "mysql";
-  const path = proxy.databaseName ? `/${proxy.databaseName}` : "";
+  const path = proxy.databaseName
+    ? `/${encodeURIComponent(proxy.databaseName)}`
+    : "";
   const uri = (password: string) =>
     `${scheme}://${proxy.username}:${password}@${host}:${proxy.port}${path}`;
 
@@ -143,7 +145,10 @@ function ProxyConnectionCard({ proxy }: { proxy: ProxyResponse }) {
             Database
           </span>
           <span className="truncate font-mono text-sm text-slate-900 dark:text-slate-50">
-            {proxy.databaseName || "—"}
+            {proxy.databaseName ||
+              (proxy.type === DatabaseType.POSTGRES
+                ? "Any (client-selected)"
+                : "—")}
           </span>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5">

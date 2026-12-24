@@ -269,12 +269,17 @@ class ProxyServer(
         }
 
         // Only now does the protocol open the upstream connection and build the relay. It closes anything
-        // it opened if this throws; the reservation must be handed back too.
+        // it opened if this throws, or returns null when it already refused the client cleanly; the
+        // reservation must be handed back in either case.
         val clientConnection = try {
             protocol.connect(authenticatedClient)
         } catch (e: Exception) {
             releaseReservedSlot(session)
             throw e
+        }
+        if (clientConnection == null) {
+            releaseReservedSlot(session)
+            return
         }
 
         // Attach atomically against shutdown and expiry: if either fired after the reservation (e.g. during

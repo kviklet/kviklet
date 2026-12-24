@@ -68,7 +68,7 @@ class PostgresProxyTLSTest {
             proxyProps.setProperty("ssl", "true")
             proxyProps.setProperty("sslmode", "require")
             // NonValidatingFactory make sure the test doesn't check if the certificate is valid.
-            val ignoreTLSIssuer = "&sslfactory=org.postgresql.ssl.NonValidatingFactory"
+            val ignoreTLSIssuer = "?sslfactory=org.postgresql.ssl.NonValidatingFactory"
 
             val conn = DriverManager.getConnection(this.proxy.connectionString + ignoreTLSIssuer, proxyProps)
             val stmt = conn.createStatement()
@@ -95,7 +95,7 @@ class PostgresProxyTLSTest {
         proxyProps.setProperty("password", "proxyPassword")
         proxyProps.setProperty("ssl", "true")
         proxyProps.setProperty("sslmode", "require")
-        val ignoreTLSIssuer = "&sslfactory=org.postgresql.ssl.NonValidatingFactory"
+        val ignoreTLSIssuer = "?sslfactory=org.postgresql.ssl.NonValidatingFactory"
 
         val conn = DriverManager.getConnection(this.proxy.connectionString + ignoreTLSIssuer, proxyProps)
         try {

@@ -1032,6 +1032,7 @@ class ExecutionRequestService(
                 appendLine("Timestamp: ${execution.createdAt.format(dateFormatter)}")
                 appendLine("User: ${execution.author.fullName ?: execution.author.email}")
                 appendLine("Connection: ${execution.request.connection.getId()}")
+                execution.database?.let { appendLine("Database: $it") }
                 appendLine("Request ID: ${execution.request.getId()}")
 
                 val statement = execution.query ?: execution.command ?: ""
