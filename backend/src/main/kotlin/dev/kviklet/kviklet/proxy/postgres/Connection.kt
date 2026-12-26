@@ -35,6 +35,9 @@ class Connection(
     // relay threads and frees the fd, so teardown closes this rather than the SSL wrapper. Defaults to
     // clientSocket for the plain (non-TLS) case, where they are the same socket.
     private val rawClientSocket: Socket = clientSocket,
+    // The resolved upstream database this relayed connection targets, recorded on each audit event so
+    // queries run across multiple databases on an unpinned session remain distinguishable in the audit log.
+    private val databaseName: String? = null,
 ) : ProxyConnection {
     private var clientInput: InputStream = clientSocket.getInputStream()
     private var clientOutput: OutputStream = clientSocket.getOutputStream()
@@ -234,7 +237,7 @@ class Connection(
     }
 
     private fun handleQuery(parsedMessage: QueryMessage) {
-        val executePayload = ExecutePayload(query = parsedMessage.query)
+        val executePayload = ExecutePayload(query = parsedMessage.query, database = databaseName)
         eventService.saveEvent(executionRequest.id!!, userId, executePayload, RequestSource.PROXY)
     }
 
@@ -248,7 +251,7 @@ class Connection(
             eventService.assertExecutable(executionRequest.id!!)
             return
         }
-        val executePayload = ExecutePayload(query = portal.statement.interpolateQuery())
+        val executePayload = ExecutePayload(query = portal.statement.interpolateQuery(), database = databaseName)
         eventService.saveEvent(executionRequest.id!!, userId, executePayload, RequestSource.PROXY)
         portal.audited = true
     }

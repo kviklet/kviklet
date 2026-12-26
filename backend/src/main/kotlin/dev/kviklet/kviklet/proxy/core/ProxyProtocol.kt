@@ -4,10 +4,16 @@ package dev.kviklet.kviklet.proxy.core
 import java.net.Socket
 
 // The (possibly TLS-upgraded) client socket once the client has successfully authenticated, together with
-// the session its username routed to and the raw accepted socket underneath. rawClientSocket is the original
+// the session its username routed to, the raw accepted socket underneath, and any database name the client
+// requested during startup (protocol-specific; null when unused or omitted). rawClientSocket is the original
 // TCP socket: for a TLS client [socket] is an SSLSocket layered over it, and only closing the raw socket
 // reliably unblocks the relay threads on teardown, so the relay is built against both.
-class AuthenticatedClient(val socket: Socket, val rawClientSocket: Socket, val session: ProxySession)
+class AuthenticatedClient(
+    val socket: Socket,
+    val rawClientSocket: Socket,
+    val session: ProxySession,
+    val requestedDatabase: String? = null,
+)
 
 // The wire-protocol-specific half of the proxy. Everything a ProxyServer needs to serve one client after it
 // has been accepted: run the handshake (TLS + authentication + username routing), then open the upstream and
@@ -28,8 +34,9 @@ interface ProxyProtocol {
 
     // Opens the upstream database connection for the now-authenticated client's session, performs any
     // post-authentication finalization the protocol requires, and wraps both sockets in a ready-to-run relay.
-    // Throws (after closing anything it opened) if the upstream cannot be established.
-    fun connect(authenticatedClient: AuthenticatedClient): ProxyConnection
+    // Returns null if the protocol refused the connection cleanly (after sending an appropriate client-facing
+    // error and logging it); throws (after closing anything it opened) on an unexpected upstream failure.
+    fun connect(authenticatedClient: AuthenticatedClient): ProxyConnection?
 
     // Tells an authenticated client the server cannot take its connection (a relay cap was reached), in the
     // protocol's own error vocabulary, so the client reports a clear "too many connections" instead of a

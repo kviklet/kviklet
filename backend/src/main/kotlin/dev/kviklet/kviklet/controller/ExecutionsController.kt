@@ -25,6 +25,7 @@ data class ExecutionLogResponse(
     val Statement: String,
     val connectionId: String,
     val executionTime: LocalDateTime,
+    val database: String? = null,
 )
 
 data class ExecutionsResponse(val executions: List<ExecutionLogResponse>)
@@ -67,6 +68,7 @@ class ExecutionsController(
                     Statement = it.query ?: it.command ?: "",
                     connectionId = it.request.connection.getId(),
                     executionTime = it.createdAt,
+                    database = it.database,
                 )
             },
         )

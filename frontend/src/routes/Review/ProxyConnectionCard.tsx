@@ -42,7 +42,12 @@ function ProxyConnectionCard({ proxy }: { proxy: ProxyResponse }) {
   // here — but the page the user is looking at is always a working fallback.
   const host = proxy.host ?? window.location.hostname;
   const scheme = proxy.type === DatabaseType.POSTGRES ? "postgresql" : "mysql";
-  const path = proxy.databaseName ? `/${proxy.databaseName}` : "";
+  const encodedDb = proxy.databaseName
+    ? encodeURIComponent(proxy.databaseName)
+    : "";
+  const path = encodedDb ? `/${encodedDb}` : "";
+  const isUnpinnedPostgres =
+    !proxy.databaseName && proxy.type === DatabaseType.POSTGRES;
   const uri = (password: string) =>
     `${scheme}://${proxy.username}:${password}@${host}:${proxy.port}${path}`;
 
@@ -106,7 +111,7 @@ function ProxyConnectionCard({ proxy }: { proxy: ProxyResponse }) {
           {path && (
             <>
               <span className="text-slate-400 dark:text-slate-500">/</span>
-              {proxy.databaseName}
+              {encodedDb}
             </>
           )}
         </div>
@@ -143,7 +148,7 @@ function ProxyConnectionCard({ proxy }: { proxy: ProxyResponse }) {
             Database
           </span>
           <span className="truncate font-mono text-sm text-slate-900 dark:text-slate-50">
-            {proxy.databaseName || "—"}
+            {proxy.databaseName || (isUnpinnedPostgres ? "Set by client" : "—")}
           </span>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -178,8 +183,17 @@ function ProxyConnectionCard({ proxy }: { proxy: ProxyResponse }) {
         </div>
       </div>
       <div className="border-t border-slate-200 pt-2.5 text-xs text-slate-500 dark:border-slate-800">
-        Connect with the client of your choice. Every statement is recorded in
-        the audit log.
+        {isUnpinnedPostgres ? (
+          <>
+            Append{" "}
+            <code className="font-mono text-slate-700 dark:text-slate-300">
+              /&lt;database&gt;
+            </code>{" "}
+            to pick a database. Every statement is recorded in the audit log.
+          </>
+        ) : (
+          "Connect with the client of your choice. Every statement is recorded in the audit log."
+        )}
       </div>
     </div>
   );

@@ -427,11 +427,10 @@ fun isStartupMessage(byteArray: ByteArray): Boolean = byteArray[4] == 0x00.toByt
     byteArray[7] == 0x00.toByte()
 
 // The StartupMessage body (after the 4-byte length and 4-byte protocol version) is a sequence of
-// null-terminated key/value strings, terminated by a final empty key. Returns the value of the `user`
-// parameter, or null if it is absent. Only the actual `user` value must gate authentication: matching a
-// substring anywhere in the packet lets a wrong user be accepted when the configured name happens to
-// appear in the database name, application_name, or options.
-fun startupMessageUser(message: ByteArray, msgLen: Int): String? {
+// null-terminated key/value strings, terminated by a final empty key. Returns the value of the named
+// parameter, or null if it is absent. Matching only at key positions (even indices) prevents a parameter
+// whose value happens to equal `name` from returning the following key.
+fun startupMessageParam(message: ByteArray, msgLen: Int, name: String): String? {
     val fields = mutableListOf<String>()
     var start = 8
     var i = 8
@@ -445,12 +444,18 @@ fun startupMessageUser(message: ByteArray, msgLen: Int): String? {
         }
         i++
     }
-    // Match "user" only at key positions (even indices); scanning a flattened key+value list would let a
-    // parameter whose value is "user" return the following key.
     for (k in fields.indices step 2) {
-        if (fields[k] == "user") return fields.getOrNull(k + 1)
+        if (fields[k] == name) return fields.getOrNull(k + 1)
     }
     return null
 }
+
+// Returns the `user` parameter of a StartupMessage, or null if absent. Only the actual `user` value must
+// gate authentication: matching a substring anywhere in the packet lets a wrong user be accepted when the
+// configured name happens to appear in the database name, application_name, or options.
+fun startupMessageUser(message: ByteArray, msgLen: Int): String? = startupMessageParam(message, msgLen, "user")
+
+// Returns the `database` parameter of a StartupMessage, or null if absent.
+fun startupMessageDatabase(message: ByteArray, msgLen: Int): String? = startupMessageParam(message, msgLen, "database")
 
 fun ByteArray.toHexString() = joinToString("") { "%02x".format(it) }

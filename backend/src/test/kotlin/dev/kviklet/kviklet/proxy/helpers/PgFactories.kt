@@ -36,11 +36,30 @@ class ProxyServerHandle(
     val proxy: ProxyServer,
     val eventService: EventServiceMock,
 ) {
-    fun connect(): Connection {
+    fun connect(): Connection = connectTo(connectionString)
+
+    fun connectToDatabase(
+        database: String,
+        username: String = "proxyUser",
+        password: String = "proxyPassword",
+    ): Connection {
+        val url = if (database.isNotEmpty()) {
+            "jdbc:postgresql://localhost:$port/$database"
+        } else {
+            "jdbc:postgresql://localhost:$port/"
+        }
+        return connectTo(url, username, password)
+    }
+
+    private fun connectTo(
+        url: String,
+        username: String = "proxyUser",
+        password: String = "proxyPassword",
+    ): Connection {
         val proxyProps = Properties()
-        proxyProps.setProperty("user", "proxyUser")
-        proxyProps.setProperty("password", "proxyPassword")
-        return DriverManager.getConnection(connectionString, proxyProps)
+        proxyProps.setProperty("user", username)
+        proxyProps.setProperty("password", password)
+        return DriverManager.getConnection(url, proxyProps)
     }
 }
 fun getPostgresContainerConnProps(): Properties {
@@ -64,6 +83,7 @@ fun startPostgresProxy(
     additionalOptions: String = "",
     connAuth: AuthenticationDetails = AuthenticationDetails.UserPassword("test", "test"),
     rdsIamTokenProvider: RdsIamTokenProvider = AwsRdsIamTokenProvider(),
+    databaseName: String = "testdb",
 ): ProxyServerHandle {
     val executionRequestFactory = ExecutionRequestFactory()
     val request = executionRequestFactory.createDatasourceExecutionRequest()
@@ -85,14 +105,19 @@ fun startPostgresProxy(
             userId = "mock",
             targetHost = postgresContainer.host,
             targetPort = postgresContainer.getMappedPort(5432),
-            databaseName = "testdb",
+            databaseName = databaseName,
             datasourceType = DatasourceType.POSTGRESQL,
             authenticationDetails = connAuth,
             additionalOptions = additionalOptions,
         ),
         expiresAt = Instant.now().plus(Duration.ofMinutes(10)),
     )
-    return ProxyServerHandle(port, "jdbc:postgresql://localhost:$port/testdb", proxy, eventService)
+    val url = if (databaseName.isNotEmpty()) {
+        "jdbc:postgresql://localhost:$port/$databaseName"
+    } else {
+        "jdbc:postgresql://localhost:$port/"
+    }
+    return ProxyServerHandle(port, url, proxy, eventService)
 }
 
 fun proxyServerFactory(

@@ -529,6 +529,7 @@ abstract class EventResponse(val type: EventType, open val createdAt: LocalDateT
                 event.source,
                 event.messages,
                 event.messageCount,
+                event.database,
             )
 
             else -> {
@@ -588,6 +589,7 @@ data class ExecuteEventResponse(
     override val source: RequestSource = RequestSource.WEB,
     val messages: List<ExecutionMessage> = emptyList(),
     val messageCount: Int = messages.size,
+    val database: String? = null,
 ) : EventResponse(EventType.EXECUTE, createdAt)
 
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
