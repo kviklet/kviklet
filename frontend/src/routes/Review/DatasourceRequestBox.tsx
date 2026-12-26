@@ -4,6 +4,7 @@ import Button from "../../components/Button";
 import { timeSince } from "../Requests";
 import { AbsoluteInitialBubble as InitialBubble } from "../../components/InitialBubble";
 import { Highlighter } from "./components/Highlighter";
+import RequestDescription from "./components/RequestDescription";
 import { UserStatusContext } from "../../components/UserStatusProvider";
 import UserName from "../../components/UserName";
 import ViaSource from "../../components/ViaSource";
@@ -52,9 +53,7 @@ function DatasourceRequestBox({
           </span>
         </div>
         <div className="py-3">
-          <p className="max-w-prose pb-6 text-slate-500">
-            {request?.description}
-          </p>
+          <RequestDescription description={request?.description} />
           {request?.type == "SingleExecution" ? (
             editMode ? (
               <div>

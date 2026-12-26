@@ -3,6 +3,7 @@ import Button from "../../components/Button";
 import { timeSince } from "../Requests";
 import { AbsoluteInitialBubble as InitialBubble } from "../../components/InitialBubble";
 import { Highlighter } from "./components/Highlighter";
+import RequestDescription from "./components/RequestDescription";
 import { FC, useContext, useEffect, useState, MouseEvent } from "react";
 import { UserStatusContext } from "../../components/UserStatusProvider";
 import UserName from "../../components/UserName";
@@ -56,9 +57,7 @@ const KubernetesRequestBox: FC<KubernetesRequestBoxProps> = ({
           </span>
         </div>
         <div className="px-4 py-3">
-          <p className="max-w-prose pb-6 text-slate-500">
-            {request?.description}
-          </p>
+          <RequestDescription description={request?.description} />
           <div className="text-slate-500">
             Namespace: <strong>{request?.namespace}</strong>
             <br />
