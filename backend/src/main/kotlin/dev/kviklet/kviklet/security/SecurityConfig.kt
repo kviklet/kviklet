@@ -100,7 +100,7 @@ class SecurityConfig(
 
     @Bean
     fun ldapAuthenticationProvider(): LdapAuthenticationProvider {
-        val searchBase = ldapProperties.searchBase?.takeIf { it.isNotBlank() } ?: "ou=${ldapProperties.userOu}"
+        val searchBase = ldapProperties.resolvedSearchBase()
         val userSearch = FilterBasedLdapUserSearch(
             searchBase,
             "(${ldapProperties.uniqueIdentifierAttribute}={0})",

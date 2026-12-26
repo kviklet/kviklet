@@ -41,6 +41,7 @@ class LdapUserDetailsService(
 
     private fun loadLdapUserAttributes(username: String): Map<String, Any?> = ldapTemplate.search(
         LdapQueryBuilder.query()
+            .base(ldapProperties.resolvedSearchBase())
             .attributes(
                 ldapProperties.uniqueIdentifierAttribute,
                 ldapProperties.emailAttribute,

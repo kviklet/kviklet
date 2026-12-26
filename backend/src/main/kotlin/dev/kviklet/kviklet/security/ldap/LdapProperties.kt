@@ -20,6 +20,8 @@ class LdapProperties {
     var principal = "cn=admin,dc=kviklet,dc=dev"
     var password = "admin"
 
+    fun resolvedSearchBase(): String = searchBase?.takeIf { it.isNotBlank() } ?: "ou=$userOu"
+
     @Bean
     fun ldapTemplate(contextSource: LdapContextSource): LdapTemplate = LdapTemplate(contextSource)
 
