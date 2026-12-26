@@ -56,7 +56,7 @@ function RootLayout() {
     <div className="flex min-h-screen flex-col">
       <TopBanner />
       <UpdateBanner />
-      <main className="flex-1 pb-10">
+      <main className="flex-1 pb-6">
         <Outlet />
       </main>
       <Footer />
