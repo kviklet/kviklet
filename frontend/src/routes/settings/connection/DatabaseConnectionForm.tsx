@@ -400,11 +400,17 @@ export default function DatabaseConnectionForm(props: {
                         id="databaseName"
                         label="Database name"
                         placeholder="Database name"
-                        tooltip="Optional. Leave blank on PostgreSQL to allow switching databases via the proxy (access controlled by the DB user)."
                         {...register("databaseName")}
                         error={errors.databaseName?.message}
                         data-testid="connection-database"
                       />
+                      {watchType === DatabaseType.POSTGRES &&
+                        !watch("databaseName") && (
+                          <p className="text-right text-xs text-slate-500 dark:text-slate-400">
+                            Blank: proxy users can connect to any database the
+                            DB user can access.
+                          </p>
+                        )}
                       <InputField
                         id="port"
                         label="Port"
