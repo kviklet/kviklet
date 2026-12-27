@@ -193,6 +193,9 @@ class ExecutionRequestService(
             if (!connection.dumpsEnabled) {
                 throw IllegalStateException("Dumps are not enabled for this connection")
             }
+            if (!connection.type.supportsDumps()) {
+                throw IllegalArgumentException("SQL dumps are not supported for ${connection.type} connections")
+            }
         }
         if (request.type == RequestType.TemporaryAccess) {
             if (!connection.temporaryAccessEnabled) {
@@ -242,34 +245,6 @@ class ExecutionRequestService(
             temporaryAccessDuration = request.temporaryAccessDuration?.let { Duration.ofMinutes(it) },
             source = source,
         )
-    }
-
-    private fun constructSQLDumpCommand(connection: DatasourceConnection, outputFile: String? = null): List<String> {
-        if (connection.auth !is AuthenticationDetails.UserPassword) {
-            throw RuntimeException("Only UserPassword authentication is supported for SQL dumps")
-        }
-        return when (connection.type) {
-            DatasourceType.MYSQL -> {
-                val database = if (connection.databaseName.isNullOrBlank()) {
-                    listOf("--all-databases")
-                } else {
-                    listOf("--databases", connection.databaseName)
-                }
-                val sqlDumpCommand = listOfNotNull(
-                    "mysqldump",
-                    "-u${connection.auth.username}",
-                    "-p${connection.auth.password}",
-                    "-h${connection.hostname}",
-                    "-P${connection.port}",
-                    outputFile?.let { "--result-file=$it" },
-                )
-                sqlDumpCommand + database
-            }
-
-            else -> {
-                throw IllegalArgumentException("Unsupported database type: ${connection.type}")
-            }
-        }
     }
 
     @Policy(Permission.EXECUTION_REQUEST_EXECUTE)

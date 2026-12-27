@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   DatabaseConnectionResponse,
+  DatabaseProtocol,
+  DatabaseType,
   KubernetesConnectionResponse,
 } from "../../../../api/DatasourceApi";
 import UpdateDatasourceConnectionForm from "./UpdateDatasourceConnectionForm";
@@ -101,6 +103,49 @@ describe("UpdateDatasourceConnectionForm", () => {
       roleArn: null,
       storeResults: false,
       category: "prod",
+    });
+  });
+
+  test("hides Dumps Enabled for unsupported database types such as Postgres and MongoDB", () => {
+    renderForm();
+    expect(screen.queryByLabelText("Dumps Enabled")).not.toBeInTheDocument();
+
+    render(
+      <UpdateDatasourceConnectionForm
+        connection={{
+          ...datasourceConnection,
+          type: DatabaseType.MONGODB,
+          protocol: DatabaseProtocol.MONGODB,
+        }}
+        editConnection={mockEditConnection}
+      />,
+    );
+    expect(screen.queryByLabelText("Dumps Enabled")).not.toBeInTheDocument();
+  });
+
+  test("shows Dumps Enabled for MariaDB and MySQL and submits enabled value", async () => {
+    render(
+      <UpdateDatasourceConnectionForm
+        connection={{
+          ...datasourceConnection,
+          type: DatabaseType.MARIADB,
+          protocol: DatabaseProtocol.MARIADB,
+          dumpsEnabled: false,
+        }}
+        editConnection={mockEditConnection}
+      />,
+    );
+
+    const checkbox = screen.getByLabelText("Dumps Enabled");
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(mockEditConnection).toHaveBeenCalledTimes(1));
+    expect(mockEditConnection.mock.calls[0][0]).toMatchObject({
+      type: "MARIADB",
+      dumpsEnabled: true,
     });
   });
 });

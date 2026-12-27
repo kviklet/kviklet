@@ -34,7 +34,11 @@ import {
 import { isApiErrorResponse } from "../../../api/Errors";
 import useNotification from "../../../hooks/useNotification";
 import Spinner from "../../../components/Spinner";
-import { supportsIamAuth, useCategories } from "../../../hooks/connections";
+import {
+  supportsDumps,
+  supportsIamAuth,
+  useCategories,
+} from "../../../hooks/connections";
 import CategoryAutocomplete from "../../../components/CategoryAutocomplete";
 
 const baseConnectionSchema = z.object({
@@ -155,7 +159,6 @@ export default function DatabaseConnectionForm(props: {
   const [protocolOptions, setProtocolOptions] = useState<DatabaseProtocol[]>([
     DatabaseProtocol.POSTGRESQL,
   ]);
-  const [dumpsEnabledVisible, setDumpsEnabledVisible] = useState(false);
   const { categories } = useCategories();
 
   const {
@@ -170,6 +173,7 @@ export default function DatabaseConnectionForm(props: {
   const watchId = watch("id");
 
   const watchType = watch("type");
+  const dumpsSupported = supportsDumps(watchType);
 
   useEffect(() => {
     if (watchId === "") {
@@ -221,11 +225,13 @@ export default function DatabaseConnectionForm(props: {
     if (watchType === DatabaseType.MYSQL) {
       updatePortIfNotTouched(3306);
       updateJDBCOptionsIfNotTouched("?allowMultiQueries=true");
-      setDumpsEnabledVisible(true);
     }
     if (watchType === DatabaseType.MARIADB) {
       updatePortIfNotTouched(3306);
       updateJDBCOptionsIfNotTouched("?allowMultiQueries=true");
+    }
+    if (!supportsDumps(watchType)) {
+      setValue("dumpsEnabled", false);
     }
     if (watchType === DatabaseType.MSSQL) {
       updatePortIfNotTouched(1433);
@@ -430,7 +436,7 @@ export default function DatabaseConnectionForm(props: {
                         {...register("maxExecutions")}
                         error={errors.maxExecutions?.message}
                       />
-                      {dumpsEnabledVisible && (
+                      {dumpsSupported && (
                         <div className="flex w-full justify-between">
                           <label
                             htmlFor="dumpsEnabled"
@@ -439,6 +445,7 @@ export default function DatabaseConnectionForm(props: {
                             Enable Dumps
                           </label>
                           <input
+                            id="dumpsEnabled"
                             type="checkbox"
                             className="my-auto h-4 w-4"
                             {...register("dumpsEnabled")}

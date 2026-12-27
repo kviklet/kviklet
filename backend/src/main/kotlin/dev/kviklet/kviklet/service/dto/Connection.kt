@@ -23,6 +23,8 @@ enum class DatasourceType(val schema: String) {
         MONGODB -> DatabaseProtocol.MONGODB
         MARIADB -> DatabaseProtocol.MARIADB
     }
+
+    fun supportsDumps(): Boolean = this == MYSQL || this == MARIADB
 }
 
 enum class DatabaseProtocol(val uriString: String) {

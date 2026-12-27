@@ -24,7 +24,11 @@ import {
   UseFormSetValue,
   UseFormWatch,
 } from "react-hook-form";
-import { supportsIamAuth, useCategories } from "../../../../hooks/connections";
+import {
+  supportsDumps,
+  supportsIamAuth,
+  useCategories,
+} from "../../../../hooks/connections";
 import CategoryAutocomplete from "../../../../components/CategoryAutocomplete";
 import { hasPermission } from "../../../../api/Permissions";
 
@@ -171,12 +175,16 @@ export default function UpdateDatasourceConnectionForm({
   );
 
   const watchType = watch("type");
+  const dumpsSupported = supportsDumps(watchType);
   useEffect(() => {
     const protocolOptions = getProtocolOptions(watchType);
     if (!protocolOptions.includes(connection.protocol)) {
       setValue("protocol", protocolOptions[0]);
     }
     setProtocolOptions(protocolOptions);
+    if (!supportsDumps(watchType)) {
+      setValue("dumpsEnabled", false);
+    }
   }, [watchType, connection.protocol, setValue]);
 
   // Plain state instead of a headlessui Disclosure: its button ignores clicks while
@@ -364,19 +372,22 @@ export default function UpdateDatasourceConnectionForm({
                   {...register("maxExecutions")}
                   error={errors.maxExecutions?.message}
                 />
-                <div className="flex w-full justify-between">
-                  <label
-                    htmlFor="dumpsEnabled"
-                    className="my-auto mr-auto text-sm font-medium text-slate-700 dark:text-slate-200"
-                  >
-                    Dumps Enabled
-                  </label>
-                  <input
-                    type="checkbox"
-                    className="my-auto h-4 w-4"
-                    {...register("dumpsEnabled")}
-                  />
-                </div>
+                {dumpsSupported && (
+                  <div className="flex w-full justify-between">
+                    <label
+                      htmlFor="dumpsEnabled"
+                      className="my-auto mr-auto text-sm font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      Dumps Enabled
+                    </label>
+                    <input
+                      id="dumpsEnabled"
+                      type="checkbox"
+                      className="my-auto h-4 w-4"
+                      {...register("dumpsEnabled")}
+                    />
+                  </div>
+                )}
                 <div className="flex w-full justify-between">
                   <label
                     htmlFor="temporaryAccessEnabled"

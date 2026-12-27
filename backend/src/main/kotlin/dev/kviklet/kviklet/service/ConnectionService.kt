@@ -71,9 +71,18 @@ class ConnectionService(
         ) as DatasourceConnection
 
         // Validate: MongoDB cannot have dry run enabled
+        val newType = request.type ?: connection.type
         val newDryRunEnabled = request.dryRunEnabled ?: connection.dryRunEnabled
         if (connection.type == DatasourceType.MONGODB && newDryRunEnabled) {
             throw IllegalArgumentException("Dry run is not supported for MongoDB connections")
+        }
+        if (request.dumpsEnabled == true && !newType.supportsDumps()) {
+            throw IllegalArgumentException("SQL dumps are only supported for MySQL and MariaDB connections")
+        }
+        val newDumpsEnabled = if (newType.supportsDumps()) {
+            request.dumpsEnabled ?: connection.dumpsEnabled
+        } else {
+            false
         }
 
         val newReviewConfig = request.reviewConfig?.toReviewConfig() ?: connection.reviewConfig
@@ -102,7 +111,7 @@ class ConnectionService(
             request.databaseName ?: connection.databaseName,
             newReviewConfig,
             request.additionalJDBCOptions ?: connection.additionalOptions,
-            dumpsEnabled = request.dumpsEnabled ?: connection.dumpsEnabled,
+            dumpsEnabled = newDumpsEnabled,
             temporaryAccessEnabled = request.temporaryAccessEnabled ?: connection.temporaryAccessEnabled,
             explainEnabled = request.explainEnabled ?: connection.explainEnabled,
             storeResults = request.storeResults ?: connection.storeResults,
@@ -249,6 +258,9 @@ class ConnectionService(
         // Validate: MongoDB cannot have dry run enabled
         if (type == DatasourceType.MONGODB && dryRunEnabled) {
             throw IllegalArgumentException("Dry run is not supported for MongoDB connections")
+        }
+        if (dumpsEnabled && !type.supportsDumps()) {
+            throw IllegalArgumentException("SQL dumps are only supported for MySQL and MariaDB connections")
         }
         validateReviewConfig(reviewConfig, existingReviewConfig = null)
         return connectionAdapter.createDatasourceConnection(
