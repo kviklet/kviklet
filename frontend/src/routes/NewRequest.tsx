@@ -374,7 +374,10 @@ export default function ConnectionChooser() {
                                 sqlDumpEnabled:
                                   connection._type === "DATASOURCE" &&
                                   connection.dumpsEnabled &&
-                                  supportsDumps(connection.type),
+                                  supportsDumps(
+                                    connection.type,
+                                    connection.authenticationType,
+                                  ),
                                 temporaryAccessEnabled:
                                   connection._type === "DATASOURCE" &&
                                   connection.temporaryAccessEnabled,

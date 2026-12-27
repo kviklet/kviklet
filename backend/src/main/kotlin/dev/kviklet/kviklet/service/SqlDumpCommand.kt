@@ -6,7 +6,7 @@ import dev.kviklet.kviklet.service.dto.DatasourceType
 
 internal fun constructSQLDumpCommand(connection: DatasourceConnection, outputFile: String? = null): List<String> {
     if (connection.auth !is AuthenticationDetails.UserPassword) {
-        throw RuntimeException("Only UserPassword authentication is supported for SQL dumps")
+        throw IllegalArgumentException("Only UserPassword authentication is supported for SQL dumps")
     }
     return when (connection.type) {
         DatasourceType.MYSQL, DatasourceType.MARIADB -> {
@@ -21,6 +21,7 @@ internal fun constructSQLDumpCommand(connection: DatasourceConnection, outputFil
                 "-p${connection.auth.password}",
                 "-h${connection.hostname}",
                 "-P${connection.port}",
+                if (isSslDisabled(connection.additionalOptions)) "--skip-ssl" else null,
                 outputFile?.let { "--result-file=$it" },
             )
             sqlDumpCommand + database
@@ -29,5 +30,23 @@ internal fun constructSQLDumpCommand(connection: DatasourceConnection, outputFil
         else -> {
             throw IllegalArgumentException("Unsupported database type: ${connection.type}")
         }
+    }
+}
+
+private fun isSslDisabled(additionalOptions: String): Boolean {
+    val params = additionalOptions
+        .trimStart('?')
+        .split('&')
+        .mapNotNull { part ->
+            val idx = part.indexOf('=')
+            if (idx <= 0) {
+                null
+            } else {
+                part.substring(0, idx).lowercase() to part.substring(idx + 1).lowercase()
+            }
+        }
+    return params.any { (key, value) ->
+        (key == "usessl" && value == "false") ||
+            (key == "sslmode" && (value == "disable" || value == "disabled"))
     }
 }

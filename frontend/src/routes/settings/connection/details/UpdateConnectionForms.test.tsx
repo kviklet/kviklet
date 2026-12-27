@@ -106,10 +106,12 @@ describe("UpdateDatasourceConnectionForm", () => {
     });
   });
 
-  test("hides Dumps Enabled for unsupported database types such as Postgres and MongoDB", () => {
+  test("hides Dumps Enabled for Postgres connections", () => {
     renderForm();
     expect(screen.queryByLabelText("Dumps Enabled")).not.toBeInTheDocument();
+  });
 
+  test("hides Dumps Enabled for MongoDB connections", () => {
     render(
       <UpdateDatasourceConnectionForm
         connection={{
@@ -123,8 +125,49 @@ describe("UpdateDatasourceConnectionForm", () => {
     expect(screen.queryByLabelText("Dumps Enabled")).not.toBeInTheDocument();
   });
 
-  test("shows Dumps Enabled for MariaDB and MySQL and submits enabled value", async () => {
+  test("hides Dumps Enabled for MariaDB with AWS IAM authentication", () => {
     render(
+      <UpdateDatasourceConnectionForm
+        connection={{
+          ...datasourceConnection,
+          type: DatabaseType.MARIADB,
+          protocol: DatabaseProtocol.MARIADB,
+          authenticationType:
+            "AWS_IAM" as DatabaseConnectionResponse["authenticationType"],
+          dumpsEnabled: false,
+        }}
+        editConnection={mockEditConnection}
+      />,
+    );
+    expect(screen.queryByLabelText("Dumps Enabled")).not.toBeInTheDocument();
+  });
+
+  test("resets legacy dumpsEnabled to false when saving an unsupported connection", async () => {
+    render(
+      <UpdateDatasourceConnectionForm
+        connection={{
+          ...datasourceConnection,
+          type: DatabaseType.POSTGRES,
+          protocol: DatabaseProtocol.POSTGRESQL,
+          dumpsEnabled: true,
+        }}
+        editConnection={mockEditConnection}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Dumps Enabled")).not.toBeInTheDocument();
+    replaceValue(screen.getByLabelText("Name"), "Postgres Updated");
+    fireEvent.click(screen.getByText("Save"));
+
+    await waitFor(() => expect(mockEditConnection).toHaveBeenCalledTimes(1));
+    expect(mockEditConnection.mock.calls[0][0]).toMatchObject({
+      type: "POSTGRESQL",
+      dumpsEnabled: false,
+    });
+  });
+
+  test("shows Dumps Enabled for MariaDB and clears it when switching to Postgres", async () => {
+    const { container } = render(
       <UpdateDatasourceConnectionForm
         connection={{
           ...datasourceConnection,
@@ -141,11 +184,17 @@ describe("UpdateDatasourceConnectionForm", () => {
     fireEvent.click(checkbox);
     expect(checkbox).toBeChecked();
 
+    const typeSelect = container.querySelector('select[name="type"]')!;
+    fireEvent.change(typeSelect, { target: { value: DatabaseType.POSTGRES } });
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Dumps Enabled")).not.toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByText("Save"));
     await waitFor(() => expect(mockEditConnection).toHaveBeenCalledTimes(1));
     expect(mockEditConnection.mock.calls[0][0]).toMatchObject({
-      type: "MARIADB",
-      dumpsEnabled: true,
+      type: "POSTGRESQL",
+      dumpsEnabled: false,
     });
   });
 });

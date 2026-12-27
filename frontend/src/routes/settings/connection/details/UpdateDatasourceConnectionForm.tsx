@@ -175,17 +175,21 @@ export default function UpdateDatasourceConnectionForm({
   );
 
   const watchType = watch("type");
-  const dumpsSupported = supportsDumps(watchType);
+  const watchAuthType = watch("authenticationType");
+  const dumpsSupported = supportsDumps(watchType, watchAuthType);
   useEffect(() => {
     const protocolOptions = getProtocolOptions(watchType);
     if (!protocolOptions.includes(connection.protocol)) {
       setValue("protocol", protocolOptions[0]);
     }
     setProtocolOptions(protocolOptions);
-    if (!supportsDumps(watchType)) {
+  }, [watchType, connection.protocol, setValue]);
+
+  useEffect(() => {
+    if (!dumpsSupported) {
       setValue("dumpsEnabled", false);
     }
-  }, [watchType, connection.protocol, setValue]);
+  }, [dumpsSupported, setValue]);
 
   // Plain state instead of a headlessui Disclosure: its button ignores clicks while
   // inside a disabled fieldset (React issue 7711 guard), which would lock this

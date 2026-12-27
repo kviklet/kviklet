@@ -287,4 +287,32 @@ describe("DatabaseConnectionForm - payload", () => {
       dumpsEnabled: false,
     });
   });
+
+  test("hides Enable Dumps and resets it when switching MariaDB auth to AWS IAM", async () => {
+    renderForm();
+    fillRequiredFields();
+    fireEvent.click(screen.getByTestId("advanced-options-button"));
+
+    fireEvent.change(screen.getByTestId("connection-type"), {
+      target: { value: "MARIADB" },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Enable Dumps")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByLabelText("Enable Dumps"));
+    expect(screen.getByLabelText("Enable Dumps")).toBeChecked();
+
+    fireEvent.click(screen.getByLabelText("AWS IAM"));
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Enable Dumps")).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("create-connection-button"));
+    await waitFor(() => expect(mockCreateConnection).toHaveBeenCalledTimes(1));
+    expect(mockCreateConnection.mock.calls[0][0]).toMatchObject({
+      type: "MARIADB",
+      authenticationType: "AWS_IAM",
+      dumpsEnabled: false,
+    });
+  });
 });

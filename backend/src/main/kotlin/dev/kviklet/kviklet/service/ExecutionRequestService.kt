@@ -196,6 +196,9 @@ class ExecutionRequestService(
             if (!connection.type.supportsDumps()) {
                 throw IllegalArgumentException("SQL dumps are not supported for ${connection.type} connections")
             }
+            if (connection.auth !is AuthenticationDetails.UserPassword) {
+                throw IllegalArgumentException("Only UserPassword authentication is supported for SQL dumps")
+            }
         }
         if (request.type == RequestType.TemporaryAccess) {
             if (!connection.temporaryAccessEnabled) {
@@ -259,6 +262,8 @@ class ExecutionRequestService(
             throw IllegalArgumentException("Only Datasource connections can be dumped")
         }
 
+        val command = constructSQLDumpCommand(connection)
+
         val event = eventService.saveEvent(
             executionRequestId,
             userId,
@@ -267,7 +272,6 @@ class ExecutionRequestService(
             ),
         )
 
-        val command = constructSQLDumpCommand(connection)
         val process = ProcessBuilder(command).start()
         val inputStream = BufferedInputStream(process.inputStream)
         var totalBytesRead = 0L

@@ -173,7 +173,8 @@ export default function DatabaseConnectionForm(props: {
   const watchId = watch("id");
 
   const watchType = watch("type");
-  const dumpsSupported = supportsDumps(watchType);
+  const watchAuthType = watch("authenticationType");
+  const dumpsSupported = supportsDumps(watchType, watchAuthType);
 
   useEffect(() => {
     if (watchId === "") {
@@ -230,9 +231,6 @@ export default function DatabaseConnectionForm(props: {
       updatePortIfNotTouched(3306);
       updateJDBCOptionsIfNotTouched("?allowMultiQueries=true");
     }
-    if (!supportsDumps(watchType)) {
-      setValue("dumpsEnabled", false);
-    }
     if (watchType === DatabaseType.MSSQL) {
       updatePortIfNotTouched(1433);
     }
@@ -245,6 +243,12 @@ export default function DatabaseConnectionForm(props: {
       setValue("protocol", protocolChoices[0]);
     }
   }, [watchType]);
+
+  useEffect(() => {
+    if (!dumpsSupported) {
+      setValue("dumpsEnabled", false);
+    }
+  }, [dumpsSupported, setValue]);
 
   const onSubmit = async (data: ConnectionForm) => {
     await props.createConnection(data);
