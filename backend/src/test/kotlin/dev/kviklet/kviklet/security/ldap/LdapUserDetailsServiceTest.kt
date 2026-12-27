@@ -12,7 +12,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.ldap.core.AttributesMapper
 import org.springframework.ldap.core.LdapTemplate
-import org.springframework.ldap.query.LdapQuery
+import org.springframework.ldap.support.LdapNameBuilder
+import javax.naming.Name
 import javax.naming.directory.BasicAttributes
 
 class LdapUserDetailsServiceTest {
@@ -20,37 +21,6 @@ class LdapUserDetailsServiceTest {
     private val ldapTemplate: LdapTemplate = mockk()
     private val userAuthService: UserAuthService = mockk()
     private val roleSyncService: RoleSyncService = mockk()
-
-    private fun stubUserLookup(uid: String, email: String, fullName: String): io.mockk.CapturingSlot<LdapQuery> {
-        val attrs = BasicAttributes().apply {
-            put("uid", uid)
-            put("mail", email)
-            put("cn", fullName)
-        }
-        val querySlot = slot<LdapQuery>()
-        every {
-            ldapTemplate.search(capture(querySlot), any<AttributesMapper<Map<String, Any?>>>())
-        } answers {
-            val mapper = secondArg<AttributesMapper<Map<String, Any?>>>()
-            listOf(mapper.mapFromAttributes(attrs))
-        }
-        every { roleSyncService.extractGroupsFromLdapDn(emptyList()) } returns emptyList()
-        every {
-            userAuthService.findOrCreateUser(
-                idpIdentifier = IdpIdentifier.Ldap(uid),
-                email = email,
-                fullName = fullName,
-                idpGroups = emptyList(),
-                requireLicense = false,
-            )
-        } returns User(
-            id = UserId("user-1"),
-            email = email,
-            fullName = fullName,
-            ldapIdentifier = uid,
-        )
-        return querySlot
-    }
 
     @Test
     fun `resolvedSearchBase prefers non-blank searchBase over userOu`() {
@@ -68,31 +38,51 @@ class LdapUserDetailsServiceTest {
     }
 
     @Test
-    fun `loadUserByLdapIdentifier scopes LDAP attribute query to configured searchBase`() {
+    fun `loadUserByDn looks up exact bound DN and requests configured attributes plus memberOf`() {
         val props = LdapProperties().apply {
-            userOu = "people"
-            searchBase = "cn=users,cn=accounts"
+            uniqueIdentifierAttribute = "uid"
+            emailAttribute = "mail"
+            fullNameAttribute = "cn"
         }
-        val querySlot = stubUserLookup("nilj", "nilj@example.com", "Niklas Ljung")
+        val attrs = BasicAttributes().apply {
+            put("uid", "nilj")
+            put("mail", "nilj@example.com")
+            put("cn", "Niklas Ljung")
+        }
+        val dnSlot = slot<Name>()
+        val requestedAttrsSlot = slot<Array<String>>()
+        every {
+            ldapTemplate.lookup(
+                capture(dnSlot),
+                capture(requestedAttrsSlot),
+                any<AttributesMapper<Map<String, Any?>>>(),
+            )
+        } answers {
+            val mapper = thirdArg<AttributesMapper<Map<String, Any?>>>()
+            mapper.mapFromAttributes(attrs)
+        }
+        every { roleSyncService.extractGroupsFromLdapDn(emptyList()) } returns emptyList()
+        every {
+            userAuthService.findOrCreateUser(
+                idpIdentifier = IdpIdentifier.Ldap("nilj"),
+                email = "nilj@example.com",
+                fullName = "Niklas Ljung",
+                idpGroups = emptyList(),
+                requireLicense = false,
+            )
+        } returns User(
+            id = UserId("user-1"),
+            email = "nilj@example.com",
+            fullName = "Niklas Ljung",
+            ldapIdentifier = "nilj",
+        )
 
+        val boundDn = LdapNameBuilder.newInstance("cn=users,cn=accounts").add("uid", "nilj").build()
         val service = LdapUserDetailsService(props, ldapTemplate, userAuthService, roleSyncService)
-        val details = service.loadUserByLdapIdentifier("nilj")
+        val details = service.loadUserByDn(boundDn)
 
-        assertThat(querySlot.captured.base().toString()).isEqualTo("cn=users,cn=accounts")
+        assertThat(dnSlot.captured).isEqualTo(boundDn)
+        assertThat(requestedAttrsSlot.captured).containsExactly("uid", "mail", "cn", "memberOf")
         assertThat(details.username).isEqualTo("nilj@example.com")
-    }
-
-    @Test
-    fun `loadUserByLdapIdentifier falls back to userOu when searchBase is blank`() {
-        val props = LdapProperties().apply {
-            userOu = "staff"
-            searchBase = ""
-        }
-        val querySlot = stubUserLookup("alice", "alice@example.com", "Alice Smith")
-
-        val service = LdapUserDetailsService(props, ldapTemplate, userAuthService, roleSyncService)
-        service.loadUserByLdapIdentifier("alice")
-
-        assertThat(querySlot.captured.base().toString()).isEqualTo("ou=staff")
     }
 }

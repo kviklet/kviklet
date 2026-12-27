@@ -83,9 +83,10 @@ class LDAPSearchBaseTest {
             val passwordHash = ldapContainer.execInContainer("slappasswd", "-s", "password").stdout.trim()
 
             // Mirror FreeIPA's directory structure: cn=compat is created BEFORE cn=accounts and
-            // contains a shadow entry with the same uid but no mail attribute. Without scoping
-            // the attribute lookup to ldap.searchBase, a full-base search returns the cn=compat
-            // entry first and fails login with "Email attribute in LDAP user not found".
+            // contains shadow entries with the same uid:
+            // - freeipa.user: compat entry has no mail attribute
+            // - shadow.mail: compat entry has a different mail attribute (would cause identity mix-up
+            //   if attribute lookup searched the full base instead of looking up the bound DN)
             ldapAdd(
                 """
                 dn: cn=compat,dc=example,dc=org
@@ -103,6 +104,14 @@ class LDAPSearchBaseTest {
                 cn: FreeIPA Compat Entry
                 sn: User
                 uid: freeipa.user
+                userPassword: $passwordHash
+
+                dn: uid=shadow.mail,cn=users,cn=compat,dc=example,dc=org
+                objectClass: inetOrgPerson
+                cn: Wrong Shadow User
+                sn: Shadow
+                uid: shadow.mail
+                mail: wrong@compat.example.org
                 userPassword: $passwordHash
 
                 dn: uid=compat.only,cn=users,cn=compat,dc=example,dc=org
@@ -129,6 +138,14 @@ class LDAPSearchBaseTest {
                 sn: User
                 uid: freeipa.user
                 mail: freeipa.user@example.org
+                userPassword: $passwordHash
+
+                dn: uid=shadow.mail,cn=users,cn=accounts,dc=example,dc=org
+                objectClass: inetOrgPerson
+                cn: Real Account User
+                sn: Shadow
+                uid: shadow.mail
+                mail: real@accounts.example.org
                 userPassword: $passwordHash
                 """.trimIndent(),
                 "freeipa-tree",
@@ -157,7 +174,7 @@ class LDAPSearchBaseTest {
     }
 
     @Test
-    fun `authenticate with custom searchBase ignores shadow entry outside searchBase`() {
+    fun `authenticate with custom searchBase ignores shadow entry without mail outside searchBase`() {
         mockMvc.perform(
             post("/login")
                 .content(
@@ -175,6 +192,28 @@ class LDAPSearchBaseTest {
         assertThat(user).isNotNull
         assertThat(user?.ldapIdentifier).isEqualTo("freeipa.user")
         assertThat(user?.fullName).isEqualTo("FreeIPA User")
+    }
+
+    @Test
+    fun `authenticate reads attributes from bound DN instead of colliding entry with different mail`() {
+        mockMvc.perform(
+            post("/login")
+                .content(
+                    """
+                    {
+                        "email": "shadow.mail",
+                        "password": "password"
+                    }
+                    """.trimIndent(),
+                )
+                .contentType("application/json"),
+        ).andExpect(status().isOk)
+
+        assertThat(userAdapter.findByEmail("wrong@compat.example.org")).isNull()
+        val user = userAdapter.findByEmail("real@accounts.example.org")
+        assertThat(user).isNotNull
+        assertThat(user?.ldapIdentifier).isEqualTo("shadow.mail")
+        assertThat(user?.fullName).isEqualTo("Real Account User")
     }
 
     @Test

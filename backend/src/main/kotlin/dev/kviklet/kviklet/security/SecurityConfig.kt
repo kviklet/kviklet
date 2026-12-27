@@ -117,7 +117,7 @@ class SecurityConfig(
                     ctx: DirContextOperations,
                     username: String,
                     authorities: MutableCollection<out GrantedAuthority>,
-                ): UserDetails = ldapUserDetailsService.loadUserByLdapIdentifier(username)
+                ): UserDetails = ldapUserDetailsService.loadUserByDn(ctx.dn)
 
                 override fun mapUserToContext(user: UserDetails, ctx: DirContextAdapter) {
                     // This method is typically used when writing back to LDAP.

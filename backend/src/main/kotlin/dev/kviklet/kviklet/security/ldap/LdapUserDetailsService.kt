@@ -5,11 +5,11 @@ import dev.kviklet.kviklet.security.PolicyGrantedAuthority
 import dev.kviklet.kviklet.security.UserAuthService
 import dev.kviklet.kviklet.service.RoleSyncService
 import org.springframework.ldap.core.LdapTemplate
-import org.springframework.ldap.query.LdapQueryBuilder
 import org.springframework.security.core.userdetails.UserDetails
 import org.springframework.security.core.userdetails.UsernameNotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import javax.naming.Name
 import javax.naming.directory.Attribute
 import javax.naming.directory.Attributes
 
@@ -21,8 +21,9 @@ class LdapUserDetailsService(
     private val roleSyncService: RoleSyncService,
 ) {
     @Transactional
-    fun loadUserByLdapIdentifier(ldapIdentifier: String): UserDetails {
-        val user = loadLdapUser(ldapIdentifier)
+    fun loadUserByDn(dn: Name): UserDetails {
+        val ldapUser = loadLdapUserAttributes(dn)
+        val user = findOrCreateLdapUser(ldapUser)
 
         val authorities = user.roles.flatMap { it.policies }.map { PolicyGrantedAuthority(it) }
 
@@ -34,21 +35,14 @@ class LdapUserDetailsService(
         )
     }
 
-    private fun loadLdapUser(username: String): dev.kviklet.kviklet.db.User {
-        val ldapUser = loadLdapUserAttributes(username)
-        return findOrCreateLdapUser(ldapUser)
-    }
-
-    private fun loadLdapUserAttributes(username: String): Map<String, Any?> = ldapTemplate.search(
-        LdapQueryBuilder.query()
-            .base(ldapProperties.resolvedSearchBase())
-            .attributes(
-                ldapProperties.uniqueIdentifierAttribute,
-                ldapProperties.emailAttribute,
-                ldapProperties.fullNameAttribute,
-                "memberOf",
-            )
-            .where(ldapProperties.uniqueIdentifierAttribute).`is`(username),
+    private fun loadLdapUserAttributes(dn: Name): Map<String, Any?> = ldapTemplate.lookup(
+        dn,
+        arrayOf(
+            ldapProperties.uniqueIdentifierAttribute,
+            ldapProperties.emailAttribute,
+            ldapProperties.fullNameAttribute,
+            "memberOf",
+        ),
     ) { attrs: Attributes ->
         mapOf(
             "uid" to attrs.get(ldapProperties.uniqueIdentifierAttribute)?.get()?.toString(),
@@ -56,7 +50,7 @@ class LdapUserDetailsService(
             "fullName" to attrs.get(ldapProperties.fullNameAttribute)?.get()?.toString(),
             "memberOf" to extractMemberOf(attrs.get("memberOf")),
         )
-    }.firstOrNull() ?: throw UsernameNotFoundException("LDAP user '$username' not found.")
+    } ?: throw UsernameNotFoundException("LDAP user at DN '$dn' not found.")
 
     private fun extractMemberOf(attr: Attribute?): List<String> {
         if (attr == null) return emptyList()
