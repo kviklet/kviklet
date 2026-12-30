@@ -7,11 +7,14 @@ import dev.kviklet.kviklet.proxy.core.writeAndFlush
 import dev.kviklet.kviklet.proxy.postgres.messages.BindMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.CloseMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.ExecuteMessage
+import dev.kviklet.kviklet.proxy.postgres.messages.InvalidServerMessageException
 import dev.kviklet.kviklet.proxy.postgres.messages.MessageFramer
 import dev.kviklet.kviklet.proxy.postgres.messages.ParseMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.ParsedMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.QueryMessage
+import dev.kviklet.kviklet.proxy.postgres.messages.ServerMessageScanner
 import dev.kviklet.kviklet.proxy.postgres.messages.Statement
+import dev.kviklet.kviklet.proxy.postgres.messages.SyncMessage
 import dev.kviklet.kviklet.proxy.postgres.messages.errorResponse
 import dev.kviklet.kviklet.proxy.postgres.messages.readyForQuery
 import dev.kviklet.kviklet.service.EventService
@@ -45,18 +48,18 @@ class Connection(
     private var serverOutput: OutputStream = targetSocket.getOutputStream()
 
     // clientOutput has two writers once the relay runs on two threads: the server->client pump (normal
-    // server bytes) and the client->server thread's abortSession (an injected ErrorResponse pair).
+    // server bytes) and abortSession (an injected ErrorResponse pair), which either thread can call.
     // The lock serializes them so one write cannot be split by the other, and -- because both the pump's
     // forward and abortSession's write consult sessionAborted while holding it -- guarantees no server
     // chunk is forwarded after the abort pair. It does NOT align the abort pair to a server-message
-    // boundary: the proxy does not frame the server->client stream, so a pump chunk (a raw read) can end
-    // mid-message and the abort pair then follows a partial message. That is harmless here because the
-    // session is being torn down; the client errors out either way. serverOutput has a single writer (the
-    // client->server thread) so it needs no lock.
+    // boundary: the pump forwards raw reads, so a chunk can end mid-message and the abort pair then
+    // follows a partial message. That is harmless here because the session is being torn down; the
+    // client errors out either way. serverOutput has a single writer (the client->server thread) so it
+    // needs no lock.
     private val clientWriteLock = Any()
     private val clientFramer = MessageFramer()
-    private val preparedStatements: MutableMap<String, Statement> = mutableMapOf()
-    private val portals: MutableMap<String, Portal> = mutableMapOf()
+    private val serverScanner = ServerMessageScanner()
+    private val tracker = ExtendedQueryTracker()
     private var terminationMessageReceived: Boolean = false
 
     // Written by close() on the shutdown thread and read by both relay threads, so it needs a
@@ -64,9 +67,10 @@ class Connection(
     @Volatile
     private var serverTerminating: Boolean = false
 
-    // Set by abortSession on the client->server thread and read by the pump thread; every access happens
-    // under clientWriteLock, which supplies the happens-before edge (so no @Volatile is needed), and also
-    // makes "send the final error pair" and "stop forwarding server bytes" one atomic decision.
+    // Set by abortSession on either relay thread. It is written under clientWriteLock, and the pump
+    // re-checks it under the same lock, which makes "send the final error pair" and "stop forwarding
+    // server bytes" one atomic decision. The relay loops also read it without the lock.
+    @Volatile
     private var sessionAborted: Boolean = false
 
     companion object {
@@ -80,6 +84,8 @@ class Connection(
     // teardown running afterwards is harmless.
     override fun close() {
         this.serverTerminating = true
+        // Wakes the client->server thread if it is waiting for a server reply that will never come.
+        tracker.close()
         closeSockets()
     }
 
@@ -100,8 +106,8 @@ class Connection(
 
     override fun startHandling() {
         // Two blocking threads per session. This (pool) thread drives client->server: it frames, audits
-        // and forwards, and it owns all the audit state (framer, prepared statements, portals) so none of
-        // that needs synchronization. A single spawned thread pumps server->client raw.
+        // and forwards. A single spawned thread pumps server->client and reports the server's replies to
+        // the tracker, which is the only audit state the two threads share.
         // NOTE: At this point the client connection is set up. SSL, Auth etc... are handled in ClientConnectionSetup.kt
         // The finally is the single teardown path for every exit: clean Terminate, client/server EOF,
         // an aborted session, a parse failure, or an exception. It closes both sockets (freeing the
@@ -126,12 +132,23 @@ class Connection(
         }
     }
 
-    // Raw server->client relay. No parsing or auditing happens on server responses, so this is a dumb
-    // byte pump. Writes go through clientWriteLock so they cannot interleave with an abort ErrorResponse.
+    // Server->client relay. The bytes are forwarded as read, but the tracker is told about every
+    // server message first, so it knows which Parse, Bind and Close messages Postgres accepted before
+    // the client can react to the reply. Writes go through clientWriteLock so they cannot interleave
+    // with an abort ErrorResponse.
     private fun pumpServerToClient() {
         try {
             while (!serverTerminating) {
                 val chunk = readChunk(serverInput) ?: break // server reached EOF
+                try {
+                    serverScanner.scan(chunk, tracker::serverMessage)
+                } catch (e: StatementTrackingException) {
+                    abortUntrackableSession(e)
+                    break
+                } catch (e: InvalidServerMessageException) {
+                    abortUntrackableSession(e)
+                    break
+                }
                 synchronized(clientWriteLock) {
                     // If an abort sent the final error pair while this chunk was being read, stop rather
                     // than forwarding server bytes after the ReadyForQuery the client already saw.
@@ -195,6 +212,12 @@ class Connection(
                         "this execution. The query was blocked and the session closed.",
                 )
                 return
+            } catch (e: StatementTrackingException) {
+                abortUntrackableSession(e)
+                return
+            } catch (e: TrackerClosedException) {
+                // The session is already being torn down, there is nothing left to forward to.
+                return
             } catch (e: Exception) {
                 logger.error("Failed to audit query, blocking it and closing the session", e)
                 abortSession(
@@ -209,13 +232,42 @@ class Connection(
 
     private fun auditMessage(message: ParsedMessage) {
         when (message) {
-            is QueryMessage -> handleQuery(message)
-            is ParseMessage -> handleParseMessage(message)
-            is BindMessage -> handleBindMessage(message)
+            is QueryMessage -> {
+                tracker.query()
+                handleQuery(message)
+            }
+
+            is ParseMessage -> tracker.parse(
+                message.statementName,
+                Statement(message.query, parameterTypes = message.parameterTypes),
+            )
+
+            is BindMessage -> tracker.bind(
+                message.portalName,
+                message.statementName,
+                message.parameterFormatCodes,
+                message.parameters,
+            )
+
             is ExecuteMessage -> handleExecute(message)
-            is CloseMessage -> handleClose(message)
-            else -> {}
+
+            is CloseMessage -> tracker.close(message.closeType, message.name)
+
+            is SyncMessage -> tracker.sync()
+
+            else -> when (message.header) {
+                'D' -> tracker.describe()
+                'c', 'f' -> tracker.copyEnd()
+            }
         }
+    }
+
+    private fun abortUntrackableSession(cause: Exception) {
+        logger.warn("Lost track of the statements held by the database, closing the session", cause)
+        abortSession(
+            "Kviklet proxy can no longer tell which statements the database holds and cannot audit this " +
+                "session. ${cause.message} The session was closed.",
+        )
     }
 
     private fun abortSession(reason: String) {
@@ -223,8 +275,9 @@ class Connection(
         // ErrorResponse/ReadyForQuery pair, and so the pump (which re-checks sessionAborted under the same
         // lock) forwards nothing after it. Setting the flag inside the lock is what makes the two atomic.
         // Edge case left as-is because the session is dying anyway: if the pump is blocked writing to a
-        // client that has stopped reading, it holds the lock and this parks until teardown closes the
-        // socket. Bounded by the access window; only unbounded for a never-expiring session.
+        // client that has stopped reading, it holds the lock and an abort from the client->server thread
+        // parks until teardown closes the socket. Bounded by the access window; only unbounded for a
+        // never-expiring session.
         synchronized(clientWriteLock) {
             try {
                 clientOutput.writeAndFlush(errorResponse(reason))
@@ -242,8 +295,8 @@ class Connection(
     }
 
     private fun handleExecute(parsedMessage: ExecuteMessage) {
-        val portal = portals[parsedMessage.portalName]
-            ?: throw UnknownStatementException(parsedMessage.portalName)
+        // Null means Postgres is discarding messages after an error, so this Execute will not run.
+        val portal = tracker.execute(parsedMessage.portalName) ?: return
         // A portal is executed repeatedly when the client pages through results (fetchSize),
         // audit the query once per Bind rather than once per fetched batch. Fetching more of an audited
         // query is still an execution, so it is refused as well once the request is no longer executable.
@@ -255,38 +308,4 @@ class Connection(
         eventService.saveEvent(executionRequest.id!!, userId, executePayload, RequestSource.PROXY)
         portal.audited = true
     }
-
-    private fun handleParseMessage(parsedMessage: ParseMessage) {
-        preparedStatements[parsedMessage.statementName] = Statement(
-            parsedMessage.query,
-            parameterTypes = parsedMessage.parameterTypes,
-        )
-    }
-
-    private fun handleBindMessage(parsedMessage: BindMessage) {
-        val statement = preparedStatements[parsedMessage.statementName]
-            ?: throw UnknownStatementException(parsedMessage.statementName)
-        portals[parsedMessage.portalName] = Portal(
-            Statement(
-                statement.query,
-                parsedMessage.parameterFormatCodes,
-                statement.parameterTypes,
-                parsedMessage.parameters,
-            ),
-        )
-    }
-
-    private fun handleClose(parsedMessage: CloseMessage) {
-        when (parsedMessage.closeType) {
-            'S' -> preparedStatements.remove(parsedMessage.name)
-            'P' -> portals.remove(parsedMessage.name)
-        }
-    }
 }
-
-private class Portal(val statement: Statement) {
-    var audited: Boolean = false
-}
-
-private class UnknownStatementException(val name: String) :
-    Exception("Client referenced the statement or portal '$name' which the proxy has not seen before")
