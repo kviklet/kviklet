@@ -13,6 +13,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -355,5 +356,24 @@ class PostgresProxyStatementTrackingTest {
 
             assertEquals(listOf('1', '2', 'D', 'C', 'Z'), client.selectOne().types())
         }
+    }
+
+    // Known limitation: SQL-level PREPARE and DEALLOCATE share their namespace with protocol-level
+    // statements. Postgres accepts every step here, so its replies do not reveal that "s1" changed,
+    // and the proxy would have to understand the SQL in the Query messages to notice.
+    @Test
+    @Disabled("Known limitation: a statement redefined through SQL PREPARE is audited with its original Parse text")
+    fun `a statement redefined with SQL PREPARE is audited with the query it now holds`() {
+        RawClient(proxy.port).use { client ->
+            client.roundTrip(client.parse("s1", "SELECT 1"), client.sync())
+            client.roundTrip(client.query("DEALLOCATE s1"))
+            client.roundTrip(client.query("PREPARE s1 AS SELECT value FROM secrets"))
+
+            val result = client.roundTrip(client.bind("", "s1"), client.execute(""), client.sync())
+            assertEquals(listOf('2', 'D', 'C', 'Z'), result.types(), result.joinToString { "${it.type}:${it.text}" })
+            assertTrue(result[1].text.contains("top-secret"), "Postgres should run the redefined statement")
+        }
+
+        assertEquals(listOf("SELECT value FROM secrets"), auditedSelects())
     }
 }
