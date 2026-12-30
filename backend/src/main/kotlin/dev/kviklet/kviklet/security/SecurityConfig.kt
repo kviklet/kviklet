@@ -100,7 +100,7 @@ class SecurityConfig(
 
     @Bean
     fun ldapAuthenticationProvider(): LdapAuthenticationProvider {
-        val searchBase = ldapProperties.searchBase?.takeIf { it.isNotBlank() } ?: "ou=${ldapProperties.userOu}"
+        val searchBase = ldapProperties.resolvedSearchBase()
         val userSearch = FilterBasedLdapUserSearch(
             searchBase,
             "(${ldapProperties.uniqueIdentifierAttribute}={0})",
@@ -117,7 +117,7 @@ class SecurityConfig(
                     ctx: DirContextOperations,
                     username: String,
                     authorities: MutableCollection<out GrantedAuthority>,
-                ): UserDetails = ldapUserDetailsService.loadUserByLdapIdentifier(username)
+                ): UserDetails = ldapUserDetailsService.loadUserByDn(ctx.dn)
 
                 override fun mapUserToContext(user: UserDetails, ctx: DirContextAdapter) {
                     // This method is typically used when writing back to LDAP.
