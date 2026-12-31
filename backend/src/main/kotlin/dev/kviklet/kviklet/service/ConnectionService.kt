@@ -70,10 +70,21 @@ class ConnectionService(
             connectionId,
         ) as DatasourceConnection
 
-        // Validate: MongoDB cannot have dry run enabled
+        val newType = request.type ?: connection.type
+        val newAuthType = request.authenticationType ?: connection.authenticationType
         val newDryRunEnabled = request.dryRunEnabled ?: connection.dryRunEnabled
-        if (connection.type == DatasourceType.MONGODB && newDryRunEnabled) {
+        // Validate: MongoDB cannot have dry run enabled
+        if (newType == DatasourceType.MONGODB && newDryRunEnabled) {
             throw IllegalArgumentException("Dry run is not supported for MongoDB connections")
+        }
+        val dumpsSupported = newType.supportsDumps() && newAuthType == AuthenticationType.USER_PASSWORD
+        if (request.dumpsEnabled == true) {
+            validateDumpsConfig(newType, newAuthType, dumpsEnabled = true)
+        }
+        val newDumpsEnabled = if (dumpsSupported) {
+            request.dumpsEnabled ?: connection.dumpsEnabled
+        } else {
+            false
         }
 
         val newReviewConfig = request.reviewConfig?.toReviewConfig() ?: connection.reviewConfig
@@ -102,7 +113,7 @@ class ConnectionService(
             request.databaseName ?: connection.databaseName,
             newReviewConfig,
             request.additionalJDBCOptions ?: connection.additionalOptions,
-            dumpsEnabled = request.dumpsEnabled ?: connection.dumpsEnabled,
+            dumpsEnabled = newDumpsEnabled,
             temporaryAccessEnabled = request.temporaryAccessEnabled ?: connection.temporaryAccessEnabled,
             explainEnabled = request.explainEnabled ?: connection.explainEnabled,
             storeResults = request.storeResults ?: connection.storeResults,
@@ -250,6 +261,7 @@ class ConnectionService(
         if (type == DatasourceType.MONGODB && dryRunEnabled) {
             throw IllegalArgumentException("Dry run is not supported for MongoDB connections")
         }
+        validateDumpsConfig(type, authenticationType, dumpsEnabled)
         validateReviewConfig(reviewConfig, existingReviewConfig = null)
         return connectionAdapter.createDatasourceConnection(
             connectionId,
@@ -424,6 +436,20 @@ class ConnectionService(
     fun getDatasourceConnection(connectionId: ConnectionId): Connection = connectionAdapter.getConnection(
         connectionId = connectionId,
     )
+
+    private fun validateDumpsConfig(
+        type: DatasourceType,
+        authenticationType: AuthenticationType,
+        dumpsEnabled: Boolean,
+    ) {
+        if (!dumpsEnabled) return
+        if (!type.supportsDumps()) {
+            throw IllegalArgumentException("SQL dumps are only supported for MySQL and MariaDB connections")
+        }
+        if (authenticationType != AuthenticationType.USER_PASSWORD) {
+            throw IllegalArgumentException("SQL dumps are only supported with username and password authentication")
+        }
+    }
 
     private fun ensureConnectionIdIsAvailable(connectionId: ConnectionId) {
         if (connectionAdapter.connectionExists(connectionId)) {

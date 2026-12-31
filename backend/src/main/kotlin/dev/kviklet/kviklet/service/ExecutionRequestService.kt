@@ -191,7 +191,13 @@ class ExecutionRequestService(
         }
         if (request.type == RequestType.Dump) {
             if (!connection.dumpsEnabled) {
-                throw IllegalStateException("Dumps are not enabled for this connection")
+                throw IllegalArgumentException("Dumps are not enabled for this connection")
+            }
+            if (!connection.type.supportsDumps()) {
+                throw IllegalArgumentException("SQL dumps are not supported for ${connection.type} connections")
+            }
+            if (connection.auth !is AuthenticationDetails.UserPassword) {
+                throw IllegalArgumentException("Only UserPassword authentication is supported for SQL dumps")
             }
         }
         if (request.type == RequestType.TemporaryAccess) {
@@ -244,34 +250,6 @@ class ExecutionRequestService(
         )
     }
 
-    private fun constructSQLDumpCommand(connection: DatasourceConnection, outputFile: String? = null): List<String> {
-        if (connection.auth !is AuthenticationDetails.UserPassword) {
-            throw RuntimeException("Only UserPassword authentication is supported for SQL dumps")
-        }
-        return when (connection.type) {
-            DatasourceType.MYSQL -> {
-                val database = if (connection.databaseName.isNullOrBlank()) {
-                    listOf("--all-databases")
-                } else {
-                    listOf("--databases", connection.databaseName)
-                }
-                val sqlDumpCommand = listOfNotNull(
-                    "mysqldump",
-                    "-u${connection.auth.username}",
-                    "-p${connection.auth.password}",
-                    "-h${connection.hostname}",
-                    "-P${connection.port}",
-                    outputFile?.let { "--result-file=$it" },
-                )
-                sqlDumpCommand + database
-            }
-
-            else -> {
-                throw IllegalArgumentException("Unsupported database type: ${connection.type}")
-            }
-        }
-    }
-
     @Policy(Permission.EXECUTION_REQUEST_EXECUTE)
     fun streamSQLDump(executionRequestId: ExecutionRequestId, outputStream: OutputStream, userId: String) {
         val executionRequest = executionRequestAdapter.getExecutionRequestDetails(executionRequestId)
@@ -284,6 +262,8 @@ class ExecutionRequestService(
             throw IllegalArgumentException("Only Datasource connections can be dumped")
         }
 
+        val command = constructSQLDumpCommand(connection)
+
         val event = eventService.saveEvent(
             executionRequestId,
             userId,
@@ -292,7 +272,6 @@ class ExecutionRequestService(
             ),
         )
 
-        val command = constructSQLDumpCommand(connection)
         val process = ProcessBuilder(command).start()
         val inputStream = BufferedInputStream(process.inputStream)
         var totalBytesRead = 0L

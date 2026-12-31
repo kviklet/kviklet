@@ -34,7 +34,11 @@ import {
 import { isApiErrorResponse } from "../../../api/Errors";
 import useNotification from "../../../hooks/useNotification";
 import Spinner from "../../../components/Spinner";
-import { supportsIamAuth, useCategories } from "../../../hooks/connections";
+import {
+  supportsDumps,
+  supportsIamAuth,
+  useCategories,
+} from "../../../hooks/connections";
 import CategoryAutocomplete from "../../../components/CategoryAutocomplete";
 
 const baseConnectionSchema = z.object({
@@ -155,7 +159,6 @@ export default function DatabaseConnectionForm(props: {
   const [protocolOptions, setProtocolOptions] = useState<DatabaseProtocol[]>([
     DatabaseProtocol.POSTGRESQL,
   ]);
-  const [dumpsEnabledVisible, setDumpsEnabledVisible] = useState(false);
   const { categories } = useCategories();
 
   const {
@@ -170,6 +173,8 @@ export default function DatabaseConnectionForm(props: {
   const watchId = watch("id");
 
   const watchType = watch("type");
+  const watchAuthType = watch("authenticationType");
+  const dumpsSupported = supportsDumps(watchType, watchAuthType);
 
   useEffect(() => {
     if (watchId === "") {
@@ -221,7 +226,6 @@ export default function DatabaseConnectionForm(props: {
     if (watchType === DatabaseType.MYSQL) {
       updatePortIfNotTouched(3306);
       updateJDBCOptionsIfNotTouched("?allowMultiQueries=true");
-      setDumpsEnabledVisible(true);
     }
     if (watchType === DatabaseType.MARIADB) {
       updatePortIfNotTouched(3306);
@@ -239,6 +243,18 @@ export default function DatabaseConnectionForm(props: {
       setValue("protocol", protocolChoices[0]);
     }
   }, [watchType]);
+
+  useEffect(() => {
+    if (!dumpsSupported) {
+      setValue("dumpsEnabled", false);
+    }
+  }, [dumpsSupported, setValue]);
+
+  useEffect(() => {
+    if (watchType === DatabaseType.MONGODB) {
+      setValue("dryRunEnabled", false);
+    }
+  }, [watchType, setValue]);
 
   const onSubmit = async (data: ConnectionForm) => {
     await props.createConnection(data);
@@ -430,7 +446,7 @@ export default function DatabaseConnectionForm(props: {
                         {...register("maxExecutions")}
                         error={errors.maxExecutions?.message}
                       />
-                      {dumpsEnabledVisible && (
+                      {dumpsSupported && (
                         <div className="flex w-full justify-between">
                           <label
                             htmlFor="dumpsEnabled"
@@ -439,6 +455,7 @@ export default function DatabaseConnectionForm(props: {
                             Enable Dumps
                           </label>
                           <input
+                            id="dumpsEnabled"
                             type="checkbox"
                             className="my-auto h-4 w-4"
                             {...register("dumpsEnabled")}
@@ -496,6 +513,7 @@ export default function DatabaseConnectionForm(props: {
                           <QuestionMarkCircleIcon className="ml-1 h-4 w-4 text-slate-400"></QuestionMarkCircleIcon>
                         </label>
                         <input
+                          id="dryRunEnabled"
                           type="checkbox"
                           className="my-auto h-4 w-4"
                           disabled={watchType === DatabaseType.MONGODB}

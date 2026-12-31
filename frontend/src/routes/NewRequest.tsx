@@ -25,7 +25,7 @@ import {
   DisclosurePanel,
 } from "@headlessui/react";
 import { Pod, getPods } from "../api/KubernetesApi";
-import useConnections from "../hooks/connections";
+import useConnections, { supportsDumps } from "../hooks/connections";
 import useNotification from "../hooks/useNotification";
 import { isApiErrorResponse } from "../api/Errors";
 import { hasPermission } from "../api/Permissions";
@@ -373,7 +373,11 @@ export default function ConnectionChooser() {
                                 connectionType: connection._type,
                                 sqlDumpEnabled:
                                   connection._type === "DATASOURCE" &&
-                                  connection.dumpsEnabled,
+                                  connection.dumpsEnabled &&
+                                  supportsDumps(
+                                    connection.type,
+                                    connection.authenticationType,
+                                  ),
                                 temporaryAccessEnabled:
                                   connection._type === "DATASOURCE" &&
                                   connection.temporaryAccessEnabled,

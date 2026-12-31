@@ -202,5 +202,15 @@ function supportsIamAuth(type: DatabaseType): boolean {
   ].includes(type);
 }
 
+function supportsDumps(
+  type: DatabaseType,
+  authenticationType?: string,
+): boolean {
+  return (
+    [DatabaseType.MYSQL, DatabaseType.MARIADB].includes(type) &&
+    (authenticationType === undefined || authenticationType === "USER_PASSWORD")
+  );
+}
+
 export default useConnections;
-export { useConnection, useCategories, supportsIamAuth };
+export { useConnection, useCategories, supportsIamAuth, supportsDumps };

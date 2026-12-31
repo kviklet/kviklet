@@ -249,4 +249,70 @@ describe("DatabaseConnectionForm - payload", () => {
       maxExecutions: 5,
     });
   });
+
+  test("shows Enable Dumps only for MySQL and MariaDB and resets when switching away", async () => {
+    renderForm();
+    fillRequiredFields();
+    fireEvent.click(screen.getByTestId("advanced-options-button"));
+
+    // Default type is Postgres -> hidden
+    expect(screen.queryByLabelText("Enable Dumps")).not.toBeInTheDocument();
+
+    const typeSelect = screen.getByTestId("connection-type");
+
+    // Switch to MariaDB -> visible and checkable
+    fireEvent.change(typeSelect, { target: { value: "MARIADB" } });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Enable Dumps")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByLabelText("Enable Dumps"));
+    expect(screen.getByLabelText("Enable Dumps")).toBeChecked();
+
+    // Switch to MySQL -> still visible
+    fireEvent.change(typeSelect, { target: { value: "MYSQL" } });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Enable Dumps")).toBeInTheDocument();
+    });
+
+    // Switch to MongoDB -> hidden and reset to false on submit
+    fireEvent.change(typeSelect, { target: { value: "MONGODB" } });
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Enable Dumps")).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("create-connection-button"));
+    await waitFor(() => expect(mockCreateConnection).toHaveBeenCalledTimes(1));
+    expect(mockCreateConnection.mock.calls[0][0]).toMatchObject({
+      type: "MONGODB",
+      dumpsEnabled: false,
+    });
+  });
+
+  test("hides Enable Dumps and resets it when switching MariaDB auth to AWS IAM", async () => {
+    renderForm();
+    fillRequiredFields();
+    fireEvent.click(screen.getByTestId("advanced-options-button"));
+
+    fireEvent.change(screen.getByTestId("connection-type"), {
+      target: { value: "MARIADB" },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Enable Dumps")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByLabelText("Enable Dumps"));
+    expect(screen.getByLabelText("Enable Dumps")).toBeChecked();
+
+    fireEvent.click(screen.getByLabelText("AWS IAM"));
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Enable Dumps")).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("create-connection-button"));
+    await waitFor(() => expect(mockCreateConnection).toHaveBeenCalledTimes(1));
+    expect(mockCreateConnection.mock.calls[0][0]).toMatchObject({
+      type: "MARIADB",
+      authenticationType: "AWS_IAM",
+      dumpsEnabled: false,
+    });
+  });
 });
