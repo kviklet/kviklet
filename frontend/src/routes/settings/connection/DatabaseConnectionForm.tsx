@@ -250,6 +250,12 @@ export default function DatabaseConnectionForm(props: {
     }
   }, [dumpsSupported, setValue]);
 
+  useEffect(() => {
+    if (watchType === DatabaseType.MONGODB) {
+      setValue("dryRunEnabled", false);
+    }
+  }, [watchType, setValue]);
+
   const onSubmit = async (data: ConnectionForm) => {
     await props.createConnection(data);
     props.closeModal();
@@ -507,6 +513,7 @@ export default function DatabaseConnectionForm(props: {
                           <QuestionMarkCircleIcon className="ml-1 h-4 w-4 text-slate-400"></QuestionMarkCircleIcon>
                         </label>
                         <input
+                          id="dryRunEnabled"
                           type="checkbox"
                           className="my-auto h-4 w-4"
                           disabled={watchType === DatabaseType.MONGODB}

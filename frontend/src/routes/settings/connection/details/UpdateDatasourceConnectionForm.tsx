@@ -191,6 +191,12 @@ export default function UpdateDatasourceConnectionForm({
     }
   }, [dumpsSupported, setValue]);
 
+  useEffect(() => {
+    if (watchType === DatabaseType.MONGODB) {
+      setValue("dryRunEnabled", false);
+    }
+  }, [watchType, setValue]);
+
   // Plain state instead of a headlessui Disclosure: its button ignores clicks while
   // inside a disabled fieldset (React issue 7711 guard), which would lock this
   // section on the read-only view — expanding is navigation, not an edit.
@@ -442,6 +448,7 @@ export default function UpdateDatasourceConnectionForm({
                     <QuestionMarkCircleIcon className="ml-1 h-4 w-4 text-slate-400"></QuestionMarkCircleIcon>
                   </label>
                   <input
+                    id="dryRunEnabled"
                     type="checkbox"
                     className="my-auto h-4 w-4"
                     disabled={watchType === DatabaseType.MONGODB}

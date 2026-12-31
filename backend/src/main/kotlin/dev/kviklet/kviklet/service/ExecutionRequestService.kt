@@ -191,7 +191,7 @@ class ExecutionRequestService(
         }
         if (request.type == RequestType.Dump) {
             if (!connection.dumpsEnabled) {
-                throw IllegalStateException("Dumps are not enabled for this connection")
+                throw IllegalArgumentException("Dumps are not enabled for this connection")
             }
             if (!connection.type.supportsDumps()) {
                 throw IllegalArgumentException("SQL dumps are not supported for ${connection.type} connections")

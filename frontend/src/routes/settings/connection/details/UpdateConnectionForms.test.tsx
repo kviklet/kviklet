@@ -197,6 +197,36 @@ describe("UpdateDatasourceConnectionForm", () => {
       dumpsEnabled: false,
     });
   });
+
+  test("resets dryRunEnabled to false when switching from Postgres to MongoDB", async () => {
+    const { container } = render(
+      <UpdateDatasourceConnectionForm
+        connection={{
+          ...datasourceConnection,
+          type: DatabaseType.POSTGRES,
+          protocol: DatabaseProtocol.POSTGRESQL,
+          dryRunEnabled: true,
+        }}
+        editConnection={mockEditConnection}
+      />,
+    );
+
+    expect(screen.getByLabelText("Enable Dry Run")).toBeChecked();
+
+    const typeSelect = container.querySelector('select[name="type"]')!;
+    fireEvent.change(typeSelect, { target: { value: DatabaseType.MONGODB } });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Enable Dry Run")).toBeDisabled();
+      expect(screen.getByLabelText("Enable Dry Run")).not.toBeChecked();
+    });
+
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(mockEditConnection).toHaveBeenCalledTimes(1));
+    expect(mockEditConnection.mock.calls[0][0]).toMatchObject({
+      type: "MONGODB",
+      dryRunEnabled: false,
+    });
+  });
 });
 
 describe("UpdateKubernetesConnectionForm", () => {
